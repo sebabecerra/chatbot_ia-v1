@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asistente de Reglamentos con IA</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script type="module">
+    import { GoogleGenAI } from "https://esm.run/@google/genai";
+    window.GoogleGenAI = GoogleGenAI;
+  </script>
+  <style>
+    :root {
+      --background-dark: #121212;
+      --surface-dark: #1E1E1E;
+      --primary-accent: #00BCD4;
+      --text-light: #E0E0E0;
+      --text-medium: #B0B0B0;
+      --border-color: #333333;
+      --scrollbar-thumb: #424242;
+      --scrollbar-track: #1E1E1E;
+      --success-color: #4CAF50;
+      --error-color: #F44336;
+      --hover-bg: #2a2a2a;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--background-dark);
+      color: var(--text-light);
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #root { width: 100%; display: flex; }
+    .app-container {
+      display: flex;
+      width: 100%;
+      height: 100vh;
+      background-color: var(--background-dark);
+    }
+    .sidebar {
+      width: 380px;
+      min-width: 380px;
+      background-color: var(--surface-dark);
+      border-right: 1px solid var(--border-color);
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .sidebar-header {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding-bottom: 1.5rem;
+        border-bottom: 1px solid var(--border-color);
+    }
+    .sidebar-header svg {
+        width: 40px;
+        height: 40px;
+        color: var(--primary-accent);
+    }
+    .sidebar-header h1 {
+        font-size: 1.5rem;
+        margin: 0;
+        color: var(--text-light);
+    }
+    .sidebar-section {
+        margin-top: 1.5rem;
+    }
+    .sidebar-section h2 {
+        font-size: 1rem;
+        text-transform: uppercase;
+        color: var(--text-medium);
+        margin-bottom: 1rem;
+        letter-spacing: 0.5px;
+    }
+    .control-group label {
+      display: block;
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+      color: var(--text-medium);
+    }
+    .selection-box {
+      width: 100%;
+      padding: 0.75rem;
+      background-color: var(--background-dark);
+      border: 1px solid var(--border-color);
+      color: var(--text-light);
+      border-radius: 6px;
+      font-size: 0.9rem;
+      min-height: 40px;
+      display: flex;
+      align-items: center;
+    }
+    .selection-box.empty {
+        color: var(--text-medium);
+    }
+    .control-group {
+        margin-bottom: 1rem;
+    }
+    .mode-selector {
+        display: flex;
+        background-color: var(--background-dark);
+        border-radius: 8px;
+        padding: 4px;
+        border: 1px solid var(--border-color);
+    }
+    .mode-selector button {
+        flex: 1;
+        padding: 0.75rem;
+        border: none;
+        background-color: transparent;
+        color: var(--text-medium);
+        font-weight: 600;
+        cursor: pointer;
+        border-radius: 6px;
+        transition: all 0.2s ease-in-out;
+    }
+    .mode-selector button.active {
+        background-color: var(--primary-accent);
+        color: var(--background-dark);
+    }
+    .folder-tree {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      max-height: 250px;
+      overflow-y: auto;
+      background-color: var(--background-dark);
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      padding: 0.5rem;
+    }
+    .tree-item {
+        padding: 0.5rem;
+        cursor: pointer;
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .tree-item:hover {
+        background-color: var(--hover-bg);
+    }
+    .tree-item-folder {
+        font-weight: bold;
+    }
+    .tree-item-file {
+        padding-left: 1.5rem;
+    }
+    .tree-children {
+        list-style: none;
+        padding-left: 1rem;
+    }
+    .chat-window {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    .message-list {
+      flex: 1;
+      padding: 1.5rem;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .message-input-form {
+      display: flex;
+      padding: 1.5rem;
+      border-top: 1px solid var(--border-color);
+      background-color: var(--surface-dark);
+    }
+    .message-input {
+      flex: 1;
+      padding: 1rem;
+      background-color: var(--background-dark);
+      border: 1px solid var(--border-color);
+      color: var(--text-light);
+      border-radius: 8px;
+      font-size: 1rem;
+      resize: none;
+      margin-right: 1rem;
+    }
+    .message-input:focus {
+      outline: none;
+      border-color: var(--primary-accent);
+    }
+    .send-button {
+      padding: 1rem 1.5rem;
+      background-color: var(--primary-accent);
+      border: none;
+      border-radius: 8px;
+      color: var(--background-dark);
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .send-button:disabled {
+      background-color: #555;
+      cursor: not-allowed;
+    }
+    .message-container {
+      display: flex;
+      margin-bottom: 1.5rem;
+      max-width: 80%;
+      animation: fadeIn 0.3s ease-in-out;
+    }
+    .message-container.user { align-self: flex-end; }
+    .message-container.assistant { align-self: flex-start; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background-color: var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-right: 1rem;
+      flex-shrink: 0;
+    }
+    .message-container.user .avatar {
+      margin-right: 0;
+      margin-left: 1rem;
+      background-color: var(--primary-accent);
+    }
+    .message-content {
+      background-color: var(--surface-dark);
+      padding: 1rem;
+      border-radius: 12px;
+      border-top-left-radius: 0;
+    }
+    .message-container.user .message-content {
+      background-color: var(--primary-accent);
+      color: var(--background-dark);
+      border-radius: 12px;
+      border-top-right-radius: 0;
+    }
+    .message-content p { margin: 0 0 0.5rem; }
+    .message-content p:last-child { margin-bottom: 0; }
+    .thinking-bubble {
+      display: flex;
+      align-items: center;
+    }
+    .thinking-bubble span {
+      height: 8px;
+      width: 8px;
+      border-radius: 50%;
+      background-color: #888;
+      margin: 0 2px;
+      animation: bounce 1.4s infinite ease-in-out both;
+    }
+    .thinking-bubble span:nth-of-type(1) { animation-delay: -0.32s; }
+    .thinking-bubble span:nth-of-type(2) { animation-delay: -0.16s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0); }
+      40% { transform: scale(1.0); }
+    }
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+    ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #555; }
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .modal-content {
+      background-color: var(--surface-dark);
+      padding: 2rem;
+      border-radius: 12px;
+      width: 90%;
+      max-width: 500px;
+      border: 1px solid var(--border-color);
+    }
+    .modal-content h2 { margin-top: 0; color: var(--text-light); }
+    .modal-content p { color: var(--text-medium); }
+    .modal-content input {
+        width: 100%;
+        padding: 0.75rem;
+        margin: 1rem 0;
+        background-color: var(--background-dark);
+        border: 1px solid var(--border-color);
+        color: var(--text-light);
+        border-radius: 6px;
+    }
+    .modal-content button {
+        width: 100%;
+        padding: 0.75rem;
+        background-color: var(--primary-accent);
+        border: none;
+        border-radius: 6px;
+        color: var(--background-dark);
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .placeholder {
+        margin: auto;
+        text-align: center;
+        color: var(--text-medium);
+    }
+    .placeholder svg { width: 80px; height: 80px; margin-bottom: 1rem; }
+    .placeholder h2 { color: var(--text-light); }
+  </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // --- ICON COMPONENTS ---
+    const BotIcon = () => (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="24" height="24">
+        <path d="M20 12h-2V9c0-1.1-.9-2-2-2h-2V5c0-1.1-.9-2-2-2s-2 .9-2 2v2H8c-1.1 0-2 .9-2 2v3H4c-1.1 0-2 .9-2 2v4c0 1.1.9 2 2 2h2v-2h12v2h2c1.1 0 2-.9 2-2v-4c0-1.1-.9-2-2-2zm-6-4h-4V5h4v3zm-6 8H6v-2h2v2zm8 0h-2v-2h2v2z"/>
+      </svg>
+    );
+    const UserIcon = () => (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="24" height="24" style={{ color: '#1E1E1E' }}>
+        <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+      </svg>
+    );
+    const SendIcon = () => (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="24" height="24">
+        <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+      </svg>
+    );
+    const MainIcon = () => (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+        </svg>
+    );
+    const FolderIcon = () => (
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4c-1.11 0-2 .89-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8c0-1.11-.89-2-2-2h-8l-2-2z"/></svg>
+    );
+    const FileIcon = () => (
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zM16 18H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+    );
+
+    // --- GEMINI SERVICE ---
+    class GeminiService {
+        constructor() { this.ai = null; }
+        initialize(apiKey) {
+            if (!apiKey) throw new Error("API Key is required.");
+            try { this.ai = new window.GoogleGenAI({ apiKey }); } 
+            catch (error) { throw new Error("Invalid API Key or SDK error."); }
+        }
+        async getGeneralResponseStream(input) {
+            if (!this.ai) throw new Error("GeminiService not initialized.");
+            const model = 'gemini-2.5-flash';
+            return this.ai.models.generateContentStream({ model, contents: input });
+        }
+        async getQAResponseStream(input, context) {
+            if (!this.ai) throw new Error("GeminiService not initialized.");
+            const model = 'gemini-2.5-flash';
+            const prompt = `Basándote ESTRICTA Y ÚNICAMENTE en el siguiente reglamento, responde la pregunta del usuario. No uses ningún conocimiento externo. Si la respuesta no está en el reglamento, di "La información no se encuentra en el documento proporcionado."\n\nREGLAMENTO:\n---\n${context}\n---\n\nPREGUNTA: ${input}`;
+            return this.ai.models.generateContentStream({ model, contents: prompt });
+        }
+        async getComparisonResponseStream(input, contextA, contextB, contextC = null) {
+            if (!this.ai) throw new Error("GeminiService not initialized.");
+            const model = 'gemini-2.5-flash';
+            let prompt = `Basándote ESTRICTA Y ÚNICAMENTE en los siguientes documentos, responde la pregunta comparativa del usuario. No uses ningún conocimiento externo.\n\nDOCUMENTO A:\n---\n${contextA}\n---\n\nDOCUMENTO B:\n---\n${contextB}\n---`;
+            if (contextC) { prompt += `\n\nDOCUMENTO C:\n---\n${contextC}\n---`; }
+            prompt += `\n\nPREGUNTA: ${input}`;
+            return this.ai.models.generateContentStream({ model, contents: prompt });
+        }
+    }
+    const geminiService = new GeminiService();
+
+    // --- API KEY MODAL ---
+    const ApiKeyModal = ({ onApiKeySubmit }) => {
+        const [apiKey, setApiKey] = useState('');
+        const handleSubmit = (e) => {
+            e.preventDefault();
+            if (apiKey.trim()) onApiKeySubmit(apiKey.trim());
+        };
+        return (
+            <div className="modal-overlay">
+                <div className="modal-content">
+                    <h2>Se necesita una Clave de API</h2>
+                    <p>Por favor, ingresa tu clave de API de Google Gemini para continuar. Tu clave se guardará localmente en tu navegador.</p>
+                    <form onSubmit={handleSubmit}>
+                        <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Pega tu clave de API aquí" />
+                        <button type="submit">Guardar y Continuar</button>
+                    </form>
+                </div>
+            </div>
+        );
+    };
+    
+    // --- FILE TREE COMPONENT ---
+    const FolderTree = ({ node, onFileSelect, selectionTarget }) => {
+        const [isOpen, setIsOpen] = useState(true);
+        const handleSelect = () => {
+            if (node.type === 'folder') {
+                setIsOpen(!isOpen);
+            } else {
+                onFileSelect(node, selectionTarget);
+            }
+        };
+
+        return (
+            <li className={`tree-item tree-item-${node.type}`} onClick={handleSelect}>
+                {node.type === 'folder' ? <FolderIcon /> : <FileIcon />}
+                <span>{node.name}</span>
+                {node.type === 'folder' && isOpen && node.children && (
+                    <ul className="tree-children">
+                        {node.children.map(child => <FolderTree key={child.name} node={child} onFileSelect={onFileSelect} selectionTarget={selectionTarget} />)}
+                    </ul>
+                )}
+            </li>
+        );
+    };
+
+
+    // --- MAIN APP COMPONENT ---
+    const App = () => {
+        const [apiKey, setApiKey] = useState(null);
+        const [messages, setMessages] = useState([]);
+        const [isLoading, setIsLoading] = useState(false);
+        const [mode, setMode] = useState('qa'); // 'qa' or 'compare'
+        const [libraryTree, setLibraryTree] = useState(null);
+        const [isSelectingFor, setIsSelectingFor] = useState(null); // 'A', 'B', or 'C'
+        
+        const [selectedDocA, setSelectedDocA] = useState(null);
+        const [selectedDocB, setSelectedDocB] = useState(null);
+        const [selectedDocC, setSelectedDocC] = useState(null);
+        
+        const messagesEndRef = useRef(null);
+
+        useEffect(() => {
+            const storedApiKey = localStorage.getItem('gemini_api_key');
+            if (storedApiKey) {
+                try {
+                    geminiService.initialize(storedApiKey);
+                    setApiKey(storedApiKey);
+                } catch (e) {
+                    console.error(e);
+                    localStorage.removeItem('gemini_api_key');
+                }
+            }
+            fetch('manifest.json')
+                .then(res => res.json())
+                .then(data => setLibraryTree(data))
+                .catch(err => console.error("Error loading manifest.json:", err));
+        }, []);
+
+        useEffect(() => {
+            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        }, [messages]);
+
+        const handleApiKeySubmit = (key) => {
+            try {
+                geminiService.initialize(key);
+                localStorage.setItem('gemini_api_key', key);
+                setApiKey(key);
+            } catch (e) { alert("Clave de API inválida."); }
+        };
+
+        const handleFileSelect = (fileNode, target) => {
+            if(target === 'A') setSelectedDocA(fileNode);
+            if(target === 'B') setSelectedDocB(fileNode);
+            if(target === 'C') setSelectedDocC(fileNode);
+            setIsSelectingFor(null); // Close the library view after selection
+        };
+
+        const getPdfText = async (path) => {
+            try {
+                const response = await fetch(path);
+                const arrayBuffer = await response.arrayBuffer();
+                const typedarray = new Uint8Array(arrayBuffer);
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js`;
+                const pdf = await window.pdfjsLib.getDocument(typedarray).promise;
+                let fullText = '';
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    fullText += textContent.items.map(item => item.str).join(' ');
+                }
+                return fullText;
+            } catch (error) {
+                console.error(`Error loading or processing PDF from ${path}:`, error);
+                throw new Error(`Failed to load PDF: ${path}`);
+            }
+        };
+        
+        const sendMessage = async (input) => {
+            if (!input.trim() || isLoading) return;
+
+            setMessages(prev => [...prev, { role: 'user', content: input }]);
+            setIsLoading(true);
+            setMessages(prev => [...prev, { role: 'assistant', content: '', isStreaming: true }]);
+
+            try {
+                let stream;
+                if (mode === 'qa' && selectedDocA) {
+                    const text = await getPdfText(selectedDocA.path);
+                    stream = await geminiService.getQAResponseStream(input, text);
+                } else if (mode === 'compare' && selectedDocA && selectedDocB) {
+                    const textA = await getPdfText(selectedDocA.path);
+                    const textB = await getPdfText(selectedDocB.path);
+                    const textC = selectedDocC ? await getPdfText(selectedDocC.path) : null;
+                    stream = await geminiService.getComparisonResponseStream(input, textA, textB, textC);
+                } else {
+                    stream = await geminiService.getGeneralResponseStream(input);
+                }
+                
+                let fullResponse = "";
+                for await (const chunk of stream) {
+                    const text = chunk.text;
+                    if (text) {
+                        fullResponse += text;
+                        setMessages(prev => {
+                            const newMessages = [...prev];
+                            newMessages[newMessages.length - 1].content = fullResponse;
+                            return newMessages;
+                        });
+                    }
+                }
+                
+                setMessages(prev => {
+                    const newMessages = [...prev];
+                    newMessages[newMessages.length - 1].isStreaming = false;
+                    return newMessages;
+                });
+
+            } catch (error) {
+                console.error("Error contacting AI:", error);
+                setMessages(prev => {
+                    const newMessages = [...prev];
+                    newMessages[newMessages.length - 1] = { role: 'assistant', content: 'Ocurrió un error al contactar la IA. Revisa la consola para más detalles.' };
+                    return newMessages;
+                });
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        if (!apiKey) {
+            return <ApiKeyModal onApiKeySubmit={handleApiKeySubmit} />;
+        }
+
+        return (
+            <div className="app-container">
+                <aside className="sidebar">
+                    <div className="sidebar-header">
+                        <MainIcon />
+                        <h1>Asistente de IA</h1>
+                    </div>
+                    
+                     <div className="sidebar-section">
+                        <h2>Modo de Operación</h2>
+                         <div className="mode-selector">
+                            <button className={mode === 'qa' ? 'active' : ''} onClick={() => setMode('qa')}>Preguntas y Respuestas</button>
+                            <button className={mode === 'compare' ? 'active' : ''} onClick={() => setMode('compare')}>Comparar</button>
+                        </div>
+                    </div>
+                    
+                    <div className="sidebar-section">
+                        {mode === 'qa' ? (
+                            <div className="control-group">
+                                <label>Documento a Consultar</label>
+                                <div className={`selection-box ${!selectedDocA ? 'empty' : ''}`} onClick={() => setIsSelectingFor('A')}>
+                                    {selectedDocA?.name || 'Seleccionar un documento...'}
+                                </div>
+                            </div>
+                        ) : (
+                            <>
+                                <div className="control-group">
+                                    <label>Documento A</label>
+                                    <div className={`selection-box ${!selectedDocA ? 'empty' : ''}`} onClick={() => setIsSelectingFor('A')}>
+                                        {selectedDocA?.name || 'Seleccionar Documento A...'}
+                                    </div>
+                                </div>
+                                <div className="control-group">
+                                    <label>Documento B</label>
+                                     <div className={`selection-box ${!selectedDocB ? 'empty' : ''}`} onClick={() => setIsSelectingFor('B')}>
+                                        {selectedDocB?.name || 'Seleccionar Documento B...'}
+                                    </div>
+                                </div>
+                                <div className="control-group">
+                                    <label>Documento C (Opcional)</label>
+                                     <div className={`selection-box ${!selectedDocC ? 'empty' : ''}`} onClick={() => setIsSelectingFor('C')}>
+                                        {selectedDocC?.name || 'Seleccionar Documento C...'}
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                    {isSelectingFor && libraryTree && (
+                        <div className="sidebar-section">
+                            <h2>Seleccionar de la Biblioteca</h2>
+                            <ul className="folder-tree">
+                                <FolderTree node={libraryTree} onFileSelect={handleFileSelect} selectionTarget={isSelectingFor} />
+                            </ul>
+                        </div>
+                    )}
+                </aside>
+                <main className="chat-window">
+                    <ChatWindow messages={messages} isLoading={isLoading} messagesEndRef={messagesEndRef}/>
+                    <MessageInput onSend={sendMessage} isLoading={isLoading} />
+                </main>
+            </div>
+        );
+    };
+
+    const ChatWindow = ({ messages, messagesEndRef }) => {
+        if (messages.length === 0) {
+            return (
+                <div className="message-list placeholder">
+                    <BotIcon />
+                    <h2>Asistente de IA Pre-cargado</h2>
+                    <p>La biblioteca de documentos ya está integrada. Selecciona un documento y comienza a preguntar.</p>
+                </div>
+            );
+        }
+        return (
+            <div className="message-list">
+                {messages.map((msg, index) => <ChatMessage key={index} message={msg} />)}
+                <div ref={messagesEndRef} />
+            </div>
+        );
+    };
+    
+    const ChatMessage = ({ message }) => {
+        const { role, content, isStreaming } = message;
+        return (
+            <div className={`message-container ${role === 'user' ? 'user' : 'assistant'}`}>
+                {role !== 'user' && <div className="avatar"><BotIcon /></div>}
+                <div className="message-content">
+                    {isStreaming && content === '' ? (
+                        <div className="thinking-bubble"><span></span><span></span><span></span></div>
+                    ) : (
+                        <div dangerouslySetInnerHTML={{ __html: content.replace(/\n/g, '<br />') }} />
+                    )}
+                </div>
+                {role === 'user' && <div className="avatar"><UserIcon /></div>}
+            </div>
+        );
+    };
+
+    const MessageInput = ({ onSend, isLoading }) => {
+        const [input, setInput] = useState('');
+        const handleSend = () => { if (input.trim()) { onSend(input); setInput(''); } };
+        const handleKeyDown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } };
+        return (
+            <form className="message-input-form" onSubmit={(e) => { e.preventDefault(); handleSend(); }}>
+                <textarea
+                    className="message-input" value={input} onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={handleKeyDown} placeholder="Escribe tu mensaje..." rows="1" disabled={isLoading}
+                />
+                <button type="submit" className="send-button" disabled={isLoading}><SendIcon /></button>
+            </form>
+        );
+    };
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>

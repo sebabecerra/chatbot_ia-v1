@@ -1,0 +1,38 @@
+{
+  "name": "Biblioteca Principal",
+  "type": "folder",
+  "children": [
+    {
+      "name": "Recursos Humanos",
+      "type": "folder",
+      "children": [
+        {
+          "name": "Codigo_de_Vestimenta.pdf",
+          "type": "file",
+          "path": "biblioteca/Recursos Humanos/Codigo_de_Vestimenta.pdf"
+        },
+        {
+          "name": "Politica_de_Vacaciones.pdf",
+          "type": "file",
+          "path": "biblioteca/Recursos Humanos/Politica_de_Vacaciones.pdf"
+        }
+      ]
+    },
+    {
+      "name": "Finanzas",
+      "type": "folder",
+      "children": [
+        {
+          "name": "Reporte_Anual_2023.pdf",
+          "type": "file",
+          "path": "biblioteca/Finanzas/Reporte_Anual_2023.pdf"
+        }
+      ]
+    },
+    {
+        "name": "Reglamento_General.pdf",
+        "type": "file",
+        "path": "biblioteca/Reglamento_General.pdf"
+    }
+  ]
+}
